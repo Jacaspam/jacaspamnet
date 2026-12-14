@@ -1,11 +1,13 @@
 const API='https://script.google.com/macros/s/AKfycbyJMuTH2XjztpygLK8cjGQeYKDu5pdS557mzzrGDHDE2MEJrbcO3O2kIp7j2D5nduEu/exec';
-const methods=new Set(['ping','login','poll','send','read','audio','loadAudio','logout']);
+const methods=new Set(['ping','login','poll','send','read','audio','loadAudio','logout','deleteMessage','clearChat']);
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export default {async fetch(request,env){
   const u=new URL(request.url);
   if(u.pathname!=='/api'){
-    const res=await env.ASSETS.fetch(request);const headers=new Headers(res.headers);
+    const clean=new Headers(request.headers);clean.delete('If-None-Match');clean.delete('If-Modified-Since');
+    const res=await env.ASSETS.fetch(new Request(request,{headers:clean}));const headers=new Headers(res.headers);
     headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; media-src 'self' blob:; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'");
+    headers.set('Cache-Control','no-store, max-age=0, must-revalidate');headers.delete('ETag');headers.delete('Last-Modified');
     headers.set('Permissions-Policy','microphone=(self), camera=()');headers.set('Referrer-Policy','no-referrer');headers.set('X-Content-Type-Options','nosniff');
     return new Response(res.body,{status:res.status,headers});
   }
