@@ -1,0 +1,23 @@
+const API='https://script.google.com/macros/s/AKfycbyJMuTH2XjztpygLK8cjGQeYKDu5pdS557mzzrGDHDE2MEJrbcO3O2kIp7j2D5nduEu/exec';
+const methods=new Set(['ping','login','poll','send','read','audio','loadAudio','logout']);
+const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+export default {async fetch(request,env){
+  const u=new URL(request.url);
+  if(u.pathname!=='/api'){
+    const res=await env.ASSETS.fetch(request);const headers=new Headers(res.headers);
+    headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; media-src 'self' blob:; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'");
+    headers.set('Permissions-Policy','microphone=(self), camera=()');headers.set('Referrer-Policy','no-referrer');headers.set('X-Content-Type-Options','nosniff');
+    return new Response(res.body,{status:res.status,headers});
+  }
+  if(request.method!=='POST'||request.headers.get('Origin')!==u.origin||!request.headers.get('Content-Type')?.startsWith('application/json'))return json({ok:false,error:'Request denied.'},403);
+  if(!/^[a-f0-9]{64}$/i.test(env.JC_PILOT_SECRET||''))return json({ok:false,error:'Hosting secret not configured.'},503);
+  try{
+    const len=Number(request.headers.get('Content-Length')||0);if(len>14000000)return json({ok:false,error:'Request too large.'},413);
+    const reader=request.body.getReader();let count=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;count+=value.length;if(count>14000000){await reader.cancel();return json({ok:false,error:'Request too large.'},413)}chunks.push(value)}
+    const bytes=new Uint8Array(count);let pos=0;for(const c of chunks){bytes.set(c,pos);pos+=c.length}const q=JSON.parse(new TextDecoder().decode(bytes));
+    if(!q||!methods.has(q.method))return json({ok:false,error:'Unsupported action.'},400);
+    const res=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({v:'JC_PILOT_1',secret:env.JC_PILOT_SECRET,method:q.method,data:q.data||{}}),redirect:'follow'});
+    if(!res.ok||!res.headers.get('content-type')?.includes('application/json'))return json({ok:false,error:'Apps Script did not return JSON. Check deployment access and version.'},502);
+    const data=await res.json();return json(data);
+  }catch(e){return json({ok:false,error:'Connection not confirmed. Check the conversation before retrying.'},502)}
+}};
