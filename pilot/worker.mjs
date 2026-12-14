@@ -1,6 +1,12 @@
 const API='https://script.google.com/macros/s/AKfycbyJMuTH2XjztpygLK8cjGQeYKDu5pdS557mzzrGDHDE2MEJrbcO3O2kIp7j2D5nduEu/exec';
-const methods=new Set(['ping','login','poll','send','read','audio','loadAudio','logout','deleteMessage','clearChat']);
-const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+const methods=new Set(['ping','login','poll','send','read','audio','loadAudio','logout','deleteMessage','clearChat','resume']);
+const COOKIE='__Host-jc_pilot_session';
+const COOKIE_FLAGS='; Path=/; Secure; HttpOnly; SameSite=Strict';
+const TTL=30*86400;
+const tokenValid=t=>typeof t==='string'&&/^[a-fA-F0-9-]{72}$/.test(t);
+const readCookie=request=>{const m=(request.headers.get('Cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(COOKIE+'='));const t=m?.slice(COOKIE.length+1);return tokenValid(t)?t:'';};
+const expiredCookie=COOKIE+'='+COOKIE_FLAGS+'; Max-Age=0';
+const json=(body,status=200,cookie='')=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(cookie?{'Set-Cookie':cookie}:{})}});
 export default {async fetch(request,env){
   const u=new URL(request.url);
   if(u.pathname!=='/api'){
@@ -13,13 +19,33 @@ export default {async fetch(request,env){
   }
   if(request.method!=='POST'||request.headers.get('Origin')!==u.origin||!request.headers.get('Content-Type')?.startsWith('application/json'))return json({ok:false,error:'Request denied.'},403);
   if(!/^[a-f0-9]{64}$/i.test(env.JC_PILOT_SECRET||''))return json({ok:false,error:'Hosting secret not configured.'},503);
+  let clearCookieOnError=false;
   try{
     const len=Number(request.headers.get('Content-Length')||0);if(len>14000000)return json({ok:false,error:'Request too large.'},413);
     const reader=request.body.getReader();let count=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;count+=value.length;if(count>14000000){await reader.cancel();return json({ok:false,error:'Request too large.'},413)}chunks.push(value)}
     const bytes=new Uint8Array(count);let pos=0;for(const c of chunks){bytes.set(c,pos);pos+=c.length}const q=JSON.parse(new TextDecoder().decode(bytes));
     if(!q||!methods.has(q.method))return json({ok:false,error:'Unsupported action.'},400);
-    const res=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({v:'JC_PILOT_1',secret:env.JC_PILOT_SECRET,method:q.method,data:q.data||{}}),redirect:'follow'});
-    if(!res.ok||!res.headers.get('content-type')?.includes('application/json'))return json({ok:false,error:'Apps Script did not return JSON. Check deployment access and version.'},502);
-    const data=await res.json();return json(data);
-  }catch(e){return json({ok:false,error:'Connection not confirmed. Check the conversation before retrying.'},502)}
+    const input=q.data&&typeof q.data==='object'&&!Array.isArray(q.data)?{...q.data}:{};
+    const remembered=q.method==='resume'||input.remembered===true;
+    if(remembered&&q.method!=='login'&&q.method!=='ping'){
+      const token=readCookie(request);
+      if(!token)return json({ok:false,error:'NO_REMEMBERED_SESSION'},200,expiredCookie);
+      input.token=token;input.remembered=true;
+    }
+    if(q.method==='logout'&&remembered)clearCookieOnError=true;
+    const res=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({v:'JC_PILOT_1',secret:env.JC_PILOT_SECRET,method:q.method,data:input}),redirect:'follow'});
+    if(!res.ok||!res.headers.get('content-type')?.includes('application/json'))return json({ok:false,error:'Apps Script did not return JSON. Check deployment access and version.'},502,clearCookieOnError?expiredCookie:'');
+    const data=await res.json();
+    if(q.method==='login'&&data.ok){
+      if(input.remember===true){
+        if(!tokenValid(data.result?.token)||data.result?.remembered!==true)return json({ok:false,error:'Remembered login not enabled on backend.'},502);
+        const token=data.result.token;delete data.result.token;
+        return json(data,200,COOKIE+'='+token+COOKIE_FLAGS+'; Max-Age='+TTL);
+      }
+      return json(data,200,expiredCookie);
+    }
+    if(q.method==='resume'&&data.ok&&data.result){delete data.result.token;data.result.remembered=true;}
+    if(clearCookieOnError||(remembered&&data.error==='SESSION_EXPIRED'))return json(data,200,expiredCookie);
+    return json(data);
+  }catch(e){return json({ok:false,error:'Connection not confirmed. Check the conversation before retrying.'},502,clearCookieOnError?expiredCookie:'')}
 }};
