@@ -11,3 +11,6 @@
 
 /* V2.3: quiet status indicators; keep error messages visible. */
 .status:empty{display:none}.meta .check{margin-left:3px;font-weight:600}.meta .retry{margin-left:6px}
+
+/* V2.4 — stable audio controls and wrapping, auto-growing composer. */
+.composer{align-items:flex-end}.composer textarea{flex:1;width:0;min-width:0;min-height:46px;max-height:132px;resize:none;overflow-x:hidden;overflow-y:hidden;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid #cbd5d1;border-radius:10px;font:inherit;line-height:20px;display:block}.composer textarea:disabled{opacity:.6}.player .play{position:relative;flex:none}.player.audio-loading .play::after{content:"";position:absolute;inset:2px;border:2px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:jc-spin .9s linear infinite;pointer-events:none}.player .track input:disabled{opacity:.55;cursor:default}.player .speed{flex:none}@keyframes jc-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.player.audio-loading .play::after{animation:none;border-color:#ffffff88}}
