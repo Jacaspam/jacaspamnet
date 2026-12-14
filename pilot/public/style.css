@@ -4,3 +4,10 @@
 .login{padding:18px}.login label{display:block;margin:10px 0 5px;font-weight:bold;font-size:14px}.login input,.composer input[type=text]{width:100%;padding:12px;border:1px solid #cbd5d1;border-radius:10px;font:inherit;min-width:0}.login button{width:100%;margin-top:10px}.composer input[type=text]{flex:1}.toolbar{display:flex;align-items:center;justify-content:space-between;padding:12px;border-bottom:1px solid #dbe4df}.toolbar button{font-size:12px}.bubble .text{white-space:pre-wrap;overflow-wrap:anywhere}.check{color:#667781}.check.read{color:#168bdb}.notice a{color:#075e54}.record-top canvas{min-width:0}.received{align-self:flex-start}.player audio{display:none}.chat{height:45vh}.composer button{flex:none}
 
 .check.failed{color:#ad2929}.retry{font-size:12px;padding:4px 8px;min-height:30px;background:#fff0ef;color:#ad2929}.received:has(.player){width:min(100%,350px)}
+
+/* V2.2: active composer controls are blue, independent of uploads. */
+#sendText,#mic{background:#2563eb;color:#fff}
+#sendText:not(:disabled):hover,#mic:not(:disabled):hover{background:#1d4ed8}
+
+/* V2.3: quiet status indicators; keep error messages visible. */
+.status:empty{display:none}.meta .check{margin-left:3px;font-weight:600}.meta .retry{margin-left:6px}
