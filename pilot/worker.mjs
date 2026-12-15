@@ -1,3 +1,4 @@
+
 const API='https://script.google.com/macros/s/AKfycbyJMuTH2XjztpygLK8cjGQeYKDu5pdS557mzzrGDHDE2MEJrbcO3O2kIp7j2D5nduEu/exec';
 const methods=new Set(['ping','login','poll','send','read','audio','loadAudio','logout','deleteMessage','clearChat','resume']);
 const v3Methods=new Set(['v3RegisterCode','v3ResetCode','v3Register','v3Reset','v3Login','v3Salt']);
@@ -15,7 +16,7 @@ async function v3Handle(env,method,d){
     return json({ok:true,result:await v3Up(env,method,{email:d.email,code:d.code,name:d.name,country:d.country,language:d.language,salt:d.salt,hash:checkHash(d)})});
   }catch(e){return json({ok:false,error:String(e.message||'Account request failed.').slice(0,180)});}
 }
-const V31=new Set(['v31Login','v31Logout','v31Home','v31Search','v31Request','v31Respond','v31Chat','v31Send','v31Read','v31Clear','v31Delete']);
+const V31=new Set(['v31Login','v31Logout','v31Home','v31Search','v31Request','v31Respond','v31Chat','v31Send','v31Read','v31Clear','v31Delete','v31Voice','v31LoadVoice','v31Block','v31Unblock']);
 const NEW_COOKIE='__Host-jc31_session';
 const newFlags='; Path=/; Secure; HttpOnly; SameSite=Strict';
 function newCookie(req){const t=(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(NEW_COOKIE+'='))?.slice(NEW_COOKIE.length+1)||'';return /^[a-f0-9]{64}$/.test(t)?t:'';}
@@ -30,7 +31,7 @@ async function v31Handle(request,env,method,d){
   const session=newCookie(request);if(!session)return json({ok:false,error:'SESSION_EXPIRED'});
   const result=await v3Up(env,method,{...d,session});
   return json({ok:true,result},200,method==='v31Logout'?NEW_COOKIE+'='+newFlags+'; Max-Age=0':'');
- }catch(e){const error=String(e.message||'Request not confirmed.').slice(0,180);return json({ok:false,error},200,error==='SESSION_EXPIRED'?NEW_COOKIE+'='+newFlags+'; Max-Age=0':'');}
+ }catch(e){const error=String(e.message||'Request not confirmed.').slice(0,180);return json({ok:false,error},200,'');}
 }
 const COOKIE='__Host-jc_pilot_session';
 const COOKIE_FLAGS='; Path=/; Secure; HttpOnly; SameSite=Strict';
