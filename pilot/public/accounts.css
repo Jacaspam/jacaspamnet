@@ -124,11 +124,7 @@
   overflow-wrap: anywhere;
 }
 
-/* JACASPAMNET V3.1B
-   Full-height conversation,
-   internal action menu,
-   stable voice controls.
-*/
+/* Full-screen conversation */
 
 body.chat-open {
   overflow: hidden;
@@ -215,6 +211,8 @@ body.chat-open main > footer {
   height: 46px;
 }
 
+/* Message bubbles */
+
 #chat31 .bubble {
   width: auto;
   max-width: 88%;
@@ -264,6 +262,8 @@ body.chat-open main > footer {
   overflow-wrap: anywhere;
 }
 
+/* Internal deletion menus */
+
 #menu31 .delete-actions button {
   width: 100%;
 }
@@ -295,4 +295,171 @@ body.chat-open main > footer {
 #chat31 .bubble .text {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+/* ==================================
+   JACASPAMNET V3.1C
+   COMPACT VOICE RECORDER
+================================== */
+
+body.recording31 #conversation31 .composer {
+  display: none;
+}
+
+#record31:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 65px;
+  padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+  background: white;
+}
+
+#record31 button {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+#record31 button svg {
+  width: 23px;
+  height: 23px;
+}
+
+/* Red trash button */
+
+#record31 .record-cancel {
+  background: #fff0ef;
+  color: #b91c1c;
+}
+
+/* Blue send arrow */
+
+#record31 .record-send {
+  background: #2563eb;
+  color: white;
+}
+
+/* Recording indicator */
+
+.record-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #dc2626;
+  flex: none;
+}
+
+/* Live recording timer */
+
+#recordLabel31 {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 14px;
+  min-width: 40px;
+}
+
+/* Live microphone waveform */
+
+#wave31 {
+  flex: 1 1 0%;
+  width: 0;
+  min-width: 0;
+  height: 40px;
+  display: block;
+}
+
+/* ==================================
+   CUSTOM VOICE MESSAGE PLAYER
+================================== */
+
+.voice31 .voice-controls31 {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-width: 0;
+}
+
+.voice31 .voice-play31 {
+  background: #008069;
+  color: white;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  border-radius: 50%;
+  padding: 0;
+  position: relative;
+  flex: none;
+  font-size: 17px;
+}
+
+/* Keep the play button visible
+   while the voice message loads */
+
+.voice31 .voice-play31.is-loading::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 2px solid #ffffff50;
+  border-top-color: white;
+  border-radius: 50%;
+  animation: jc-spin .9s linear infinite;
+  pointer-events: none;
+}
+
+.voice31 .voice-track31 {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.voice31 .voice-track31 input {
+  width: 100%;
+  min-width: 0;
+  accent-color: #008069;
+  margin: 0;
+}
+
+.voice31 .voice-time31 {
+  font-size: 12px;
+  color: #52656b;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice31 audio[hidden] {
+  display: none !important;
+}
+
+/* Mobile compatibility */
+
+@media (max-width: 420px) {
+  #record31:not([hidden]) {
+    gap: 7px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .voice31 .voice-controls31 {
+    gap: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice31 .voice-play31.is-loading::after {
+    animation: none;
+  }
+}
+
+@keyframes jc-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
