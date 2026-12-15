@@ -1,6 +1,7 @@
 
-// JACASPAMNET V3.2
-// Web Push with Session Expiration
+// JACASPAMNET V3.3A
+// Private direct-chat notification payloads
+// Session expiration preserved.
 
 const enc = s => new TextEncoder().encode(s);
 
@@ -99,7 +100,9 @@ async function digest(s){
 
 }
 
-// Secure notification configuration
+// ============================================
+// SECURE NOTIFICATION CONFIGURATION
+// ============================================
 
 async function config(env){
 
@@ -185,7 +188,9 @@ export async function pushPublic(env){
 
 }
 
-// Automatic database initialization
+// ============================================
+// AUTOMATIC DATABASE INITIALIZATION
+// ============================================
 
 async function dbReady(env){
 
@@ -221,7 +226,9 @@ async function dbReady(env){
   return db;
 }
 
-// Register a device with session expiration
+// ============================================
+// REGISTER DEVICE NOTIFICATIONS
+// ============================================
 
 export async function pushSubscribe(
   env,actor,session,d,expiresAt
@@ -380,7 +387,9 @@ export async function pushSubscribe(
 
 }
 
-// Disable notifications
+// ============================================
+// DISABLE DEVICE NOTIFICATIONS
+// ============================================
 
 export async function pushUnsubscribe(
   env,actor,session,d
@@ -426,7 +435,9 @@ export async function pushUnsubscribe(
 
 }
 
-// Remove device notifications after sign-out
+// ============================================
+// SIGN-OUT NOTIFICATION PROTECTION
+// ============================================
 
 export async function pushRevokeSession(
   env,session
@@ -495,7 +506,9 @@ export async function pushRevokeAccount(
 
 }
 
-// Notification encryption
+// ============================================
+// NOTIFICATION ENCRYPTION
+// ============================================
 
 async function hkdf(ikm,salt,info,n){
 
@@ -522,7 +535,7 @@ async function hkdf(ikm,salt,info,n){
 
 }
 
-async function encrypt(row,type){
+async function encrypt(row,payload){
 
   const client=un64(row.p256dh,65);
   const auth=un64(row.auth,16);
@@ -603,7 +616,7 @@ async function encrypt(row,type){
   );
 
   const plaintext=cat(
-    enc(JSON.stringify({type})),
+    enc(JSON.stringify(payload)),
     new Uint8Array([2])
   );
 
@@ -627,9 +640,11 @@ async function encrypt(row,type){
 
 }
 
-// Deliver a notification
+// ============================================
+// DELIVER PUSH NOTIFICATION
+// ============================================
 
-async function deliver(v,row,type){
+async function deliver(v,row,payload){
 
   const ep=endpoint(row.endpoint);
 
@@ -657,9 +672,9 @@ async function deliver(v,row,type){
     enc(jwt)
   );
 
-  const body=await encrypt(row,type);
+  const body=await encrypt(row,payload);
 
-  // Prevent delivery after session expiration
+  // Limit notification lifetime to session expiration.
 
   const ttl=Math.min(
     120,
@@ -700,10 +715,12 @@ async function deliver(v,row,type){
 
 }
 
-// Send WhatsApp-style notifications
+// ============================================
+// V3.3A — DIRECT CHAT NOTIFICATIONS
+// ============================================
 
 export async function pushNotify(
-  env,actor,type,eventId
+  env,actor,type,eventId,sender
 ){
 
   if(
@@ -715,9 +732,22 @@ export async function pushNotify(
     ].includes(type)
   )return;
 
+  // Optional direct-chat routing fields.
+  // Older callers still receive generic alerts.
+  // Never include names, message text or credentials.
+
+  const payload={type};
+
+  if(actorOK(sender)&&sender!==actor){
+
+    payload.recipient=actor;
+    payload.peer=sender;
+
+  }
+
   const db=await dbReady(env);
 
-  // Only select unexpired subscriptions
+  // Select unexpired subscriptions.
 
   const {results}=await db.prepare(`
 
@@ -778,7 +808,7 @@ export async function pushNotify(
 
     results.map(async row=>{
 
-      // Recheck the account, device and session
+      // Recheck the account, device and session.
 
       const current=await db.prepare(`
 
@@ -809,10 +839,10 @@ export async function pushNotify(
       const status=await deliver(
         v,
         current,
-        type
+        payload
       );
 
-      // Remove invalid or expired device subscriptions
+      // Remove invalid or expired device subscriptions.
 
       if(status===404||status===410){
 
@@ -853,8 +883,7 @@ export async function pushNotify(
             WHERE endpoint=?
 
             AND endpoint NOT IN (
-              SELECT endpoint
-              FROM push_subscriptions
+              SELECT endpoint FROM push_subscriptions
             )
 
           `).bind(current.endpoint)
@@ -879,4 +908,6 @@ export async function pushNotify(
 
 }
 
-// END — JACASPAMNET V3.2
+// ============================================
+// END — JACASPAMNET V3.3A
+// ============================================
