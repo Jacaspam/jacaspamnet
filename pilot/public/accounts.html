@@ -4,17 +4,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JACASPAMNET V3.1B Accounts</title>
+<title>JACASPAMNET V3.1C Accounts</title>
 <link rel="stylesheet" href="style.css?v=30">
-<link rel="stylesheet" href="accounts.css?v=31b">
+<link rel="stylesheet" href="accounts.css?v=31c">
 </head>
 <body>
 <main>
+
 <header>
 <div class="avatar">JC</div>
 <div>
 <h1>JACASPAMNET</h1>
-<small>V3.1B · Friends & voice pilot</small>
+<small>V3.1C · Friends & voice pilot</small>
 </div>
 </header>
 
@@ -24,6 +25,7 @@ Email notifications are best effort. Use non-sensitive test data only.
 </div>
 
 <section class="login" id="accountPanel">
+
 <nav class="account-tabs" aria-label="Account options">
 <button class="secondary" data-mode="register">Create account</button>
 <button class="secondary" data-mode="login">Log in</button>
@@ -33,7 +35,9 @@ Email notifications are best effort. Use non-sensitive test data only.
 <h2 id="modeTitle">Create account</h2>
 
 <form id="accountForm">
+
 <div id="registerFields">
+
 <label for="fullName">Full name</label>
 <input id="fullName" maxlength="120" autocomplete="name">
 
@@ -41,20 +45,25 @@ Email notifications are best effort. Use non-sensitive test data only.
 <input id="country" maxlength="80" autocomplete="country-name">
 
 <label for="language">Preferred language</label>
+
 <select id="language">
 <option>English</option>
 <option>French</option>
 <option>Haitian Creole</option>
 <option>Spanish</option>
 </select>
+
 </div>
 
 <div id="idFields" hidden>
+
 <label for="accountId">JACASPAMNET ID</label>
 <input id="accountId" autocomplete="username" placeholder="JCP12345">
+
 </div>
 
 <div id="emailFields">
+
 <label for="email">Email</label>
 <input id="email" type="email" maxlength="254" autocomplete="email">
 
@@ -64,19 +73,24 @@ Send verification code
 
 <label for="verification">Email verification code</label>
 <input id="verification" maxlength="8" inputmode="numeric" autocomplete="one-time-code">
+
 </div>
 
 <label for="password" id="passwordLabel">Create password</label>
 
 <div class="password-field">
+
 <input id="password" type="password" minlength="12" maxlength="128" autocomplete="new-password">
 
 <button type="button" id="eye" class="password-toggle" aria-label="Show password" aria-pressed="false">
+
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
 <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
 <circle cx="12" cy="12" r="3"/>
 </svg>
+
 </button>
+
 </div>
 
 <small>Use at least 12 characters. Do not reuse your other passwords.</small>
@@ -87,37 +101,52 @@ Remember me on this device
 </label>
 
 <button id="submit" type="submit">Create account</button>
+
 </form>
 
 <p id="result" role="status" aria-live="polite"></p>
 
 <section id="profile" hidden>
+
 <h2>Account verified</h2>
+
 <p id="profileName"></p>
 <p id="profileId"></p>
+
 <p>Search for another verified JCP account to start chatting.</p>
 
 <button id="signOut" class="secondary">Sign out</button>
 
 <div class="friend-search">
+
 <label for="friendId">Find a friend by JCP ID</label>
+
 <input id="friendId" placeholder="JCP12345" maxlength="8" autocomplete="off">
+
 <button id="searchFriend" type="button">Search</button>
+
 <div id="searchResult"></div>
+
 </div>
 
 <h3>Friends and requests</h3>
+
 <div id="friends"></div>
+
 </section>
 
 <p>
 <a href="/legacy">Return to existing messaging pilot</a>
 </p>
+
 </section>
+
+<!-- Conversation interface -->
 
 <section id="conversation31" hidden>
 
 <div class="toolbar">
+
 <button id="back31" class="secondary" aria-label="Back to friends">←</button>
 
 <div class="chat-heading">
@@ -126,48 +155,81 @@ Remember me on this device
 </div>
 
 <button id="clear31" class="secondary" aria-label="Chat options">⋮</button>
+
 </div>
 
 <div class="chat" id="chat31" aria-label="Messages" tabindex="0"></div>
 
+<!-- Message composer -->
+
 <div class="composer">
+
 <textarea id="message31" rows="1" wrap="soft" maxlength="2000" placeholder="Message" aria-label="Message"></textarea>
 
 <button id="send31">Send</button>
 
 <button id="mic31" class="mic" aria-label="Record voice">
+
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
 <rect x="9" y="2" width="6" height="13" rx="3"/>
 <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/>
 </svg>
+
 </button>
+
 </div>
 
-<div id="record31" hidden class="record">
-<strong id="recordLabel31">Recording…</strong>
+<!-- V3.1C compact voice recorder -->
 
-<div class="actions">
-<button id="cancelVoice31" class="secondary">Cancel</button>
-<button id="finishVoice31">Stop</button>
-</div>
+<div id="record31" hidden class="record record31-bar">
+
+<button type="button" id="cancelVoice31" class="record-cancel" aria-label="Cancel recording" title="Cancel recording">
+
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+<path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 10v7m4-7v7"/>
+</svg>
+
+</button>
+
+<span class="record-dot" aria-hidden="true"></span>
+
+<strong id="recordLabel31" aria-label="Recording duration">0:00</strong>
+
+<canvas id="wave31" width="300" height="40" aria-hidden="true"></canvas>
+
+<button type="button" id="finishVoice31" class="record-send" aria-label="Send voice message" title="Send voice message">
+
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+<path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/>
+</svg>
+
+</button>
+
 </div>
 
 <p id="chatStatus31" class="status" role="status"></p>
 
 </section>
 
+<!-- Internal action menu -->
+
 <dialog id="menu31">
+
 <h2 id="menuTitle31"></h2>
+
 <p id="menuText31"></p>
+
 <div id="menuActions31" class="delete-actions"></div>
+
 </dialog>
 
 <footer>
-JACASPAMNET · V3.1B friends & voice pilot
+JACASPAMNET · V3.1C friends & voice pilot
 </footer>
 
 </main>
 
-<script src="accounts.js?v=31b" defer></script>
+<script src="accounts.js?v=31c" defer></script>
+
 </body>
 </html>
