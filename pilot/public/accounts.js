@@ -2056,3 +2056,405 @@ showMode('login');
 })();
 
 // END — JACASPAMNET V3.1D
+
+// ==========================================
+// JACASPAMNET V3.2
+// PUSH NOTIFICATION SETTINGS
+// ==========================================
+
+(function(){
+
+  const profile = document.getElementById('profile');
+
+  if(!profile) return;
+
+  if(document.getElementById('jcPushPanel')) return;
+
+  const panel = document.createElement('section');
+
+  panel.id = 'jcPushPanel';
+
+  const heading = document.createElement('h3');
+
+  heading.textContent = 'Push Notifications';
+
+  const description = document.createElement('p');
+
+  description.textContent =
+    'Receive message and friend request alerts.';
+
+  const enable = document.createElement('button');
+
+  enable.type = 'button';
+  enable.textContent = 'Enable Notifications';
+
+  const disable = document.createElement('button');
+
+  disable.type = 'button';
+  disable.className = 'secondary';
+  disable.textContent = 'Disable Notifications';
+
+  const message = document.createElement('p');
+
+  message.setAttribute('role','status');
+
+  panel.append(
+    heading,
+    description,
+    enable,
+    disable,
+    message
+  );
+
+  profile.append(panel);
+
+  let prepared = null;
+  let working = false;
+
+  function supported(){
+
+    return window.isSecureContext &&
+      'serviceWorker' in navigator &&
+      'PushManager' in window &&
+      'Notification' in window;
+
+  }
+
+  function display(text){
+
+    message.textContent = text;
+
+  }
+
+  function lock(value){
+
+    working = value;
+    enable.disabled = value;
+    disable.disabled = value;
+
+    const logout =
+      document.getElementById('signOut');
+
+    if(logout) logout.disabled = value;
+
+  }
+
+  function keyBytes(value){
+
+    const padding =
+      '='.repeat((4-value.length%4)%4);
+
+    const base64 = (value+padding)
+      .replace(/-/g,'+')
+      .replace(/_/g,'/');
+
+    return Uint8Array.from(
+      atob(base64),
+      c=>c.charCodeAt(0)
+    );
+
+  }
+
+  function sameKey(sub,key){
+
+    const old = new Uint8Array(
+      sub.options.applicationServerKey || []
+    );
+
+    return old.length===key.length &&
+      old.every((v,i)=>v===key[i]);
+
+  }
+
+  function checkAccount(actor){
+
+    if(!me31 || me31.id!==actor){
+
+      throw Error('Account changed. Try again.');
+
+    }
+
+  }
+
+  async function prepare(actor){
+
+    const result = await rpc(
+      'v31PushPublic',
+      {}
+    );
+
+    checkAccount(actor);
+
+    const key = keyBytes(result.publicKey);
+
+    if(key.length!==65 || key[0]!==4){
+
+      throw Error('Invalid notification key.');
+
+    }
+
+    const registration =
+      await navigator.serviceWorker.register(
+        '/push-sw.js',
+        {scope:'/accounts'}
+      );
+
+    checkAccount(actor);
+
+    if(!registration.active){
+
+      throw Error(
+        'Notification service is starting. Tap again.'
+      );
+
+    }
+
+    let subscription =
+      await registration.pushManager.getSubscription();
+
+    if(subscription && !sameKey(subscription,key)){
+
+      await subscription.unsubscribe();
+
+      subscription = null;
+
+    }
+
+    checkAccount(actor);
+
+    prepared = {
+      actor,
+      registration,
+      key,
+      subscription
+    };
+
+  }
+
+  // Enable push notifications
+
+  enable.onclick = async function(){
+
+    if(working || !me31) return;
+
+    if(!supported()){
+
+      display(
+        'Open JACASPAMNET in a supported browser. '+
+        'On iPhone, use the Home Screen app.'
+      );
+
+      return;
+
+    }
+
+    if(Notification.permission==='denied'){
+
+      display(
+        'Notifications are blocked. Enable them '+
+        'in your browser or device settings.'
+      );
+
+      return;
+
+    }
+
+    const actor = me31.id;
+
+    lock(true);
+
+    let created = null;
+
+    try{
+
+      if(!prepared || prepared.actor!==actor){
+
+        display('Preparing notifications...');
+
+        await prepare(actor);
+
+        display(
+          'Ready. Tap Enable Notifications again.'
+        );
+
+        return;
+
+      }
+
+      checkAccount(actor);
+
+      let subscription = prepared.subscription;
+
+      if(!subscription){
+
+        subscription =
+          await prepared.registration.pushManager.subscribe({
+
+            userVisibleOnly:true,
+
+            applicationServerKey:prepared.key
+
+          });
+
+        created = subscription;
+
+      }
+
+      checkAccount(actor);
+
+      const result = await rpc(
+        'v31PushSubscribe',
+        {
+          subscription:subscription.toJSON()
+        }
+      );
+
+      checkAccount(actor);
+
+      if(!result.success){
+
+        throw Error(
+          'Notification registration not confirmed.'
+        );
+
+      }
+
+      prepared.subscription = subscription;
+
+      display(
+        'Notifications enabled on this device.'
+      );
+
+    }catch(error){
+
+      if(created){
+
+        try{
+
+          await created.unsubscribe();
+
+        }catch(e){}
+
+      }
+
+      prepared = null;
+
+      display(error.message);
+
+    }finally{
+
+      lock(false);
+
+    }
+
+  };
+
+  // Disable push notifications
+
+  disable.onclick = async function(){
+
+    if(working || !me31) return;
+
+    if(!supported()){
+
+      display('Notifications are unavailable.');
+
+      return;
+
+    }
+
+    const actor = me31.id;
+
+    lock(true);
+
+    try{
+
+      const registration =
+        await navigator.serviceWorker.getRegistration(
+          '/accounts'
+        );
+
+      checkAccount(actor);
+
+      const expected = new URL(
+        '/accounts',
+        location.origin
+      ).href;
+
+      if(!registration ||
+         registration.scope!==expected){
+
+        prepared = null;
+
+        display(
+          'Notifications are already disabled.'
+        );
+
+        return;
+
+      }
+
+      const subscription =
+        await registration.pushManager.getSubscription();
+
+      if(subscription){
+
+        const endpoint = subscription.endpoint;
+
+        await subscription.unsubscribe();
+
+        checkAccount(actor);
+
+        await rpc(
+          'v31PushUnsubscribe',
+          {endpoint}
+        );
+
+      }
+
+      prepared = null;
+
+      display(
+        'Notifications disabled on this device.'
+      );
+
+    }catch(error){
+
+      prepared = null;
+
+      display(
+        'Notification cleanup not confirmed: '+
+        error.message
+      );
+
+    }finally{
+
+      lock(false);
+
+    }
+
+  };
+
+  // Reset settings display on account changes
+
+  const observer = new MutationObserver(()=>{
+
+    if(profile.hidden ||
+       (prepared && prepared.actor!==me31?.id)){
+
+      prepared = null;
+
+      display('');
+
+    }
+
+  });
+
+  observer.observe(profile,{
+    attributes:true,
+    attributeFilter:['hidden']
+  });
+
+})();
+
+// END — JACASPAMNET V3.2 PUSH SETTINGS
