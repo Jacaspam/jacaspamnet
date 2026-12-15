@@ -15,6 +15,23 @@ async function v3Handle(env,method,d){
     return json({ok:true,result:await v3Up(env,method,{email:d.email,code:d.code,name:d.name,country:d.country,language:d.language,salt:d.salt,hash:checkHash(d)})});
   }catch(e){return json({ok:false,error:String(e.message||'Account request failed.').slice(0,180)});}
 }
+const V31=new Set(['v31Login','v31Logout','v31Home','v31Search','v31Request','v31Respond','v31Chat','v31Send','v31Read','v31Clear','v31Delete']);
+const NEW_COOKIE='__Host-jc31_session';
+const newFlags='; Path=/; Secure; HttpOnly; SameSite=Strict';
+function newCookie(req){const t=(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(NEW_COOKIE+'='))?.slice(NEW_COOKIE.length+1)||'';return /^[a-f0-9]{64}$/.test(t)?t:'';}
+async function v31Handle(request,env,method,d){
+ try{
+  if(method==='v31Login'){
+   const session=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+   const remember=d.remember===true;
+   const result=await v3Up(env,method,{id:d.id,hash:checkHash(d),remember,session});
+   return json({ok:true,result},200,NEW_COOKIE+'='+session+newFlags+(remember?'; Max-Age=2592000':''));
+  }
+  const session=newCookie(request);if(!session)return json({ok:false,error:'SESSION_EXPIRED'});
+  const result=await v3Up(env,method,{...d,session});
+  return json({ok:true,result},200,method==='v31Logout'?NEW_COOKIE+'='+newFlags+'; Max-Age=0':'');
+ }catch(e){const error=String(e.message||'Request not confirmed.').slice(0,180);return json({ok:false,error},200,error==='SESSION_EXPIRED'?NEW_COOKIE+'='+newFlags+'; Max-Age=0':'');}
+}
 const COOKIE='__Host-jc_pilot_session';
 const COOKIE_FLAGS='; Path=/; Secure; HttpOnly; SameSite=Strict';
 const TTL=30*86400;
@@ -39,6 +56,7 @@ export default {async fetch(request,env){
     const len=Number(request.headers.get('Content-Length')||0);if(len>14000000)return json({ok:false,error:'Request too large.'},413);
     const reader=request.body.getReader();let count=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;count+=value.length;if(count>14000000){await reader.cancel();return json({ok:false,error:'Request too large.'},413)}chunks.push(value)}
     const bytes=new Uint8Array(count);let pos=0;for(const c of chunks){bytes.set(c,pos);pos+=c.length}const q=JSON.parse(new TextDecoder().decode(bytes));
+    if(q&&V31.has(q.method))return await v31Handle(request,env,q.method,q.data&&typeof q.data==='object'&&!Array.isArray(q.data)?q.data:{});
     if(q&&v3Methods.has(q.method))return await v3Handle(env,q.method,q.data&&typeof q.data==='object'?q.data:{});
     if(!q||!methods.has(q.method))return json({ok:false,error:'Unsupported action.'},400);
     const input=q.data&&typeof q.data==='object'&&!Array.isArray(q.data)?{...q.data}:{};
