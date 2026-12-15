@@ -663,6 +663,7 @@ function leave31(){
  clearCache31();
 
  me31=null;
+ clearBadge40();
  home31=[];
  pending31.clear();
  sending31=false;
@@ -739,7 +740,16 @@ $('signOut').onclick=async()=>{
 
 // Friends list
 
+function clearBadge40(){
+ try{if(navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});}catch(e){}
+}
+function updateBadge40(){
+ if(!me31)return clearBadge40();
+ const count=home31.reduce((n,f)=>n+(Number.isSafeInteger(f.unread)&&f.unread>0?f.unread:0),0);
+ try{if(count&&navigator.setAppBadge)navigator.setAppBadge(count).catch(()=>{});else clearBadge40();}catch(e){}
+}
 function renderFriends31(){
+ updateBadge40();
  const root=$('friends');
  root.replaceChildren();
 
@@ -754,7 +764,7 @@ function renderFriends31(){
   text.textContent=f.name+' · '+f.id+
    (f.blocked?' · '+(f.blockedByMe?'Blocked':'Unavailable'):
    f.status==='accepted'?(f.online?' · Online':' · Offline'):
-   ' · '+f.status);
+   ' · '+f.status)+(Number.isSafeInteger(f.unread)&&f.unread>0?' · '+f.unread+' unread':'');
 
   row.append(text);
 
@@ -2023,7 +2033,7 @@ $('cancelVoice31').onclick=stopRecording31;
 document.title='JACASPAMNET V3.1D Accounts';
 
 for(const el of document.querySelectorAll('header small,main > footer')){
- el.textContent=el.textContent.replace('V3.1C','V3.1D');
+ el.textContent=el.textContent.replace(/V3\.1[CD]/g,'V4.0');
 }
 
 // Automatic account recovery
@@ -2057,770 +2067,222 @@ showMode('login');
 
 // END — JACASPAMNET V3.1D
 
-// ==========================================
-// JACASPAMNET V3.2
-// PUSH NOTIFICATION SETTINGS
-// ==========================================
-
+// JACASPAMNET V4.0 — device notification settings
 (function(){
-
-  const profile = document.getElementById('profile');
-
-  if(!profile) return;
-
-  if(document.getElementById('jcPushPanel')) return;
-
-  const panel = document.createElement('section');
-
-  panel.id = 'jcPushPanel';
-
-  const heading = document.createElement('h3');
-
-  heading.textContent = 'Push Notifications';
-
-  const description = document.createElement('p');
-
-  description.textContent =
-    'Receive message and friend request alerts.';
-
-  const enable = document.createElement('button');
-
-  enable.type = 'button';
-  enable.textContent = 'Enable Notifications';
-
-  const disable = document.createElement('button');
-
-  disable.type = 'button';
-  disable.className = 'secondary';
-  disable.textContent = 'Disable Notifications';
-
-  const message = document.createElement('p');
-
-  message.setAttribute('role','status');
-
-  panel.append(
-    heading,
-    description,
-    enable,
-    disable,
-    message
-  );
-
-  profile.append(panel);
-
-  let prepared = null;
-  let working = false;
-
-  function supported(){
-
-    return window.isSecureContext &&
-      'serviceWorker' in navigator &&
-      'PushManager' in window &&
-      'Notification' in window;
-
-  }
-
-  function display(text){
-
-    message.textContent = text;
-
-  }
-
-  function lock(value){
-
-    working = value;
-    enable.disabled = value;
-    disable.disabled = value;
-
-    const logout =
-      document.getElementById('signOut');
-
-    if(logout) logout.disabled = value;
-
-  }
-
-  function keyBytes(value){
-
-    const padding =
-      '='.repeat((4-value.length%4)%4);
-
-    const base64 = (value+padding)
-      .replace(/-/g,'+')
-      .replace(/_/g,'/');
-
-    return Uint8Array.from(
-      atob(base64),
-      c=>c.charCodeAt(0)
-    );
-
-  }
-
-  function sameKey(sub,key){
-
-    const old = new Uint8Array(
-      sub.options.applicationServerKey || []
-    );
-
-    return old.length===key.length &&
-      old.every((v,i)=>v===key[i]);
-
-  }
-
-  function checkAccount(actor){
-
-    if(!me31 || me31.id!==actor){
-
-      throw Error('Account changed. Try again.');
-
+  const profile=$('profile');
+  const panel=document.createElement('section'); panel.id='jcPushPanel';
+  const heading=document.createElement('h3');heading.textContent='Push Notifications';
+  const description=document.createElement('p');description.textContent='Receive message and friend request alerts on this device.';
+  const label=document.createElement('label');
+  const show=document.createElement('input');show.type='checkbox';
+  label.append(show,document.createTextNode(' Show sender name in notifications'));
+  const enable=button31('Enable / Save Notifications',()=>enablePush());
+  const disable=button31('Disable Notifications',()=>disablePush());
+  const msg=document.createElement('p');msg.setAttribute('role','status');
+  panel.append(heading,description,label,enable,disable,msg);profile.append(panel);
+  let prepared=null,working=false,owner='',lastAuto=0;
+  const key='jc40.push.preference';
+  function pref(){try{return JSON.parse(localStorage.getItem(key)||'null');}catch(e){return null;}}
+  function save(v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){}}
+  function forget(){try{localStorage.removeItem(key);}catch(e){}}
+  function display(t){msg.textContent=t;}
+  function supported(){return window.isSecureContext&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;}
+  function lock(v){working=v;enable.disabled=v;disable.disabled=v;show.disabled=v;$('signOut').disabled=v;}
+  function check(a){if(me31?.id!==a)throw Error('ACCOUNT_CHANGED');}
+  function bytes(v){return Uint8Array.from(atob(v.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-v.length%4)%4)),c=>c.charCodeAt(0));}
+  function same(sub,k){const old=new Uint8Array(sub.options.applicationServerKey||[]);return old.length===k.length&&old.every((x,i)=>x===k[i]);}
+  async function prepare(a,automatic){
+    const r=await rpc('v31PushPublic',{});check(a);
+    const k=bytes(r.publicKey);if(k.length!==65||k[0]!==4)throw Error('Invalid notification key.');
+    const reg=await navigator.serviceWorker.register('/push-sw.js',{scope:'/accounts'});check(a);
+    if(!reg.active)throw Error('Notification service is starting. Tap again.');
+    let sub=await reg.pushManager.getSubscription();check(a);
+    if(sub&&!same(sub,k)){
+      if(automatic)throw Error('Notification key changed. Enable notifications again.');
+      await sub.unsubscribe();sub=null;
     }
-
+    check(a);return {actor:a,reg,k,sub};
   }
-
-  async function prepare(actor){
-
-    const result = await rpc(
-      'v31PushPublic',
-      {}
-    );
-
-    checkAccount(actor);
-
-    const key = keyBytes(result.publicKey);
-
-    if(key.length!==65 || key[0]!==4){
-
-      throw Error('Invalid notification key.');
-
-    }
-
-    const registration =
-      await navigator.serviceWorker.register(
-        '/push-sw.js',
-        {scope:'/accounts'}
-      );
-
-    checkAccount(actor);
-
-    if(!registration.active){
-
-      throw Error(
-        'Notification service is starting. Tap again.'
-      );
-
-    }
-
-    let subscription =
-      await registration.pushManager.getSubscription();
-
-    if(subscription && !sameKey(subscription,key)){
-
-      await subscription.unsubscribe();
-
-      subscription = null;
-
-    }
-
-    checkAccount(actor);
-
-    prepared = {
-      actor,
-      registration,
-      key,
-      subscription
-    };
-
+  async function register(a,sub,showName){
+    check(a);const r=await rpc('v31PushSubscribe',{subscription:sub.toJSON(),showSender:showName===true});check(a);
+    if(!r.success)throw Error('Notification registration not confirmed.');
+    save({actor:a,endpoint:sub.endpoint,showSender:showName===true});
+    display('Notifications enabled on this device.');
   }
-
-  // Enable push notifications
-
-  enable.onclick = async function(){
-
-    if(working || !me31) return;
-
-    if(!supported()){
-
-      display(
-        'Open JACASPAMNET in a supported browser. '+
-        'On iPhone, use the Home Screen app.'
-      );
-
-      return;
-
-    }
-
-    if(Notification.permission==='denied'){
-
-      display(
-        'Notifications are blocked. Enable them '+
-        'in your browser or device settings.'
-      );
-
-      return;
-
-    }
-
-    const actor = me31.id;
-
-    lock(true);
-
-    let created = null;
-
+  async function enablePush(){
+    if(working||!me31)return;
+    if(!supported()){display('Use a supported browser. On iPhone, open the Home Screen app.');return;}
+    if(Notification.permission==='denied'){display('Allow notifications in your browser or device settings.');return;}
+    const a=me31.id;let created=null;lock(true);
     try{
-
-      if(!prepared || prepared.actor!==actor){
-
-        display('Preparing notifications...');
-
-        await prepare(actor);
-
-        display(
-          'Ready. Tap Enable Notifications again.'
-        );
-
-        return;
-
+      if(!prepared||prepared.actor!==a){
+        display('Preparing notifications…');prepared=await prepare(a,false);
+        if(!prepared.sub){display('Ready. Tap Enable / Save Notifications again.');return;}
       }
-
-      checkAccount(actor);
-
-      let subscription = prepared.subscription;
-
-      if(!subscription){
-
-        subscription =
-          await prepared.registration.pushManager.subscribe({
-
-            userVisibleOnly:true,
-
-            applicationServerKey:prepared.key
-
-          });
-
-        created = subscription;
-
-      }
-
-      checkAccount(actor);
-
-      const result = await rpc(
-        'v31PushSubscribe',
-        {
-          subscription:subscription.toJSON()
+      check(a);
+      let sub=prepared.sub;
+      if(!sub){sub=await prepared.reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:prepared.k});created=sub;}
+      await register(a,sub,show.checked);prepared.sub=sub;lastAuto=Date.now();
+    }catch(e){if(created)try{await created.unsubscribe();}catch(ignore){}prepared=null;display(e.message);}
+    finally{lock(false);}
+  }
+  async function disablePush(){
+    if(working||!me31)return;
+    const a=me31.id;lock(true);forget();prepared=null;show.checked=false;
+    try{
+      if(supported()){
+        const reg=await navigator.serviceWorker.getRegistration('/accounts');check(a);
+        if(reg?.scope===new URL('/accounts',location.origin).href){
+          const sub=await reg.pushManager.getSubscription();check(a);
+          if(sub){const ep=sub.endpoint;await sub.unsubscribe();check(a);await rpc('v31PushUnsubscribe',{endpoint:ep});}
         }
-      );
-
-      checkAccount(actor);
-
-      if(!result.success){
-
-        throw Error(
-          'Notification registration not confirmed.'
-        );
-
       }
-
-      prepared.subscription = subscription;
-
-      display(
-        'Notifications enabled on this device.'
-      );
-
-    }catch(error){
-
-      if(created){
-
-        try{
-
-          await created.unsubscribe();
-
-        }catch(e){}
-
-      }
-
-      prepared = null;
-
-      display(error.message);
-
-    }finally{
-
-      lock(false);
-
-    }
-
-  };
-
-  // Disable push notifications
-
-  disable.onclick = async function(){
-
-    if(working || !me31) return;
-
-    if(!supported()){
-
-      display('Notifications are unavailable.');
-
-      return;
-
-    }
-
-    const actor = me31.id;
-
-    lock(true);
-
+      display('Notifications disabled on this device.');
+    }catch(e){display('Notification cleanup not confirmed: '+e.message);}
+    finally{lock(false);}
+  }
+  async function reconnect(){
+    if(working||!me31||document.hidden||!supported()||Notification.permission!=='granted'||Date.now()-lastAuto<60000)return;
+    const a=me31.id,p=pref();
+    if(p?.actor!==a||typeof p.endpoint!=='string')return;
+    lastAuto=Date.now();lock(true);
     try{
-
-      const registration =
-        await navigator.serviceWorker.getRegistration(
-          '/accounts'
-        );
-
-      checkAccount(actor);
-
-      const expected = new URL(
-        '/accounts',
-        location.origin
-      ).href;
-
-      if(!registration ||
-         registration.scope!==expected){
-
-        prepared = null;
-
-        display(
-          'Notifications are already disabled.'
-        );
-
-        return;
-
-      }
-
-      const subscription =
-        await registration.pushManager.getSubscription();
-
-      if(subscription){
-
-        const endpoint = subscription.endpoint;
-
-        await subscription.unsubscribe();
-
-        checkAccount(actor);
-
-        await rpc(
-          'v31PushUnsubscribe',
-          {endpoint}
-        );
-
-      }
-
-      prepared = null;
-
-      display(
-        'Notifications disabled on this device.'
-      );
-
-    }catch(error){
-
-      prepared = null;
-
-      display(
-        'Notification cleanup not confirmed: '+
-        error.message
-      );
-
-    }finally{
-
-      lock(false);
-
-    }
-
-  };
-
-  // Reset settings display on account changes
-
-  const observer = new MutationObserver(()=>{
-
-    if(profile.hidden ||
-       (prepared && prepared.actor!==me31?.id)){
-
-      prepared = null;
-
-      display('');
-
-    }
-
+      const state=await prepare(a,true);
+      if(!state.sub||state.sub.endpoint!==p.endpoint){display('Tap Enable / Save Notifications to reconnect.');return;}
+      const latest=pref();
+      if(latest?.actor!==a||latest.endpoint!==p.endpoint)return;
+      await register(a,state.sub,latest.showSender);prepared=state;show.checked=latest.showSender===true;
+    }catch(e){if(me31?.id===a)display('Tap Enable / Save Notifications to reconnect.');}
+    finally{lock(false);}
+  }
+  const observer=new MutationObserver(()=>{
+    const a=me31?.id||'';
+    if(a===owner)return;
+    owner=a;prepared=null;lastAuto=0;show.checked=pref()?.actor===a&&pref()?.showSender===true;display('');
+    if(a)reconnect();
   });
-
-  observer.observe(profile,{
-    attributes:true,
-    attributeFilter:['hidden']
-  });
-
+  observer.observe(profile,{attributes:true,attributeFilter:['hidden']});
+  window.addEventListener('focus',reconnect);
+  document.addEventListener('visibilitychange',reconnect);
+  if(me31){owner=me31.id;show.checked=pref()?.actor===owner&&pref()?.showSender===true;reconnect();}
 })();
 
-// END — JACASPAMNET V3.2 PUSH SETTINGS
-
-// ============================================
-// JACASPAMNET V3.3D
-// DIRECT CHAT NOTIFICATION ROUTING
-// ============================================
-
+// JACASPAMNET V3.3D — Direct chat notification routing
 (function(){
-
   'use strict';
-
-  const validId = id =>
-    typeof id === 'string' &&
-    /^JCP\d{5}$/.test(id);
-
-  const types = [
-    'message',
-    'voice',
-    'friend_request'
-  ];
-
+  const validId = id => typeof id === 'string' && /^JCP\d{5}$/.test(id);
+  const types = ['message','voice','friend_request'];
   let pending = null;
   let running = false;
   let owner = me31?.id || '';
 
   function accept(data){
-
-    if(
-      !data ||
-      !types.includes(data.type) ||
-      !validId(data.peer) ||
-      !validId(data.recipient) ||
-      data.peer === data.recipient
-    ) return;
-
-    if(me31 && me31.id !== data.recipient)
-      return;
-
+    if(!data || !types.includes(data.type) ||
+       !validId(data.peer) || !validId(data.recipient) ||
+       data.peer === data.recipient) return;
+    if(me31 && me31.id !== data.recipient) return;
     pending = {
-      type: data.type,
-      peer: data.peer,
-      recipient: data.recipient,
-      expires: Date.now()+300000
+      type:data.type, peer:data.peer,
+      recipient:data.recipient, expires:Date.now()+300000
     };
-
     route();
-
   }
-
-  // Read notification details when
-  // opening the application.
 
   function fromHash(){
-
-    const p = new URLSearchParams(
-      location.hash.slice(1)
-    );
-
+    const p = new URLSearchParams(location.hash.slice(1));
     if(!p.has('notification')) return;
-
     const data = {
-      type: p.get('notification'),
-      peer: p.get('peer'),
-      recipient: p.get('recipient')
+      type:p.get('notification'), peer:p.get('peer'),
+      recipient:p.get('recipient')
     };
-
-    history.replaceState(
-      history.state,
-      '',
-      location.pathname+location.search
-    );
-
+    history.replaceState(history.state,'',location.pathname+location.search);
     accept(data);
-
   }
-
-  // Protect unsent messages and recordings.
 
   function cannotSwitch(){
-
-    return mutating31 ||
-      sending31 ||
-      pending31.size ||
-      rec31 ||
-      requestingMic31 ||
-      $('menu31').open ||
+    return mutating31 || sending31 || pending31.size ||
+      rec31 || requestingMic31 || $('menu31').open ||
       $('message31').value.trim();
-
   }
-
-  // Confirm account and friendship
-  // before opening a conversation.
 
   async function route(){
-
-    if(
-      running ||
-      !pending ||
-      !me31 ||
-      document.hidden
-    ) return;
-
+    if(running || !pending || !me31 || document.hidden) return;
     const job = pending;
-
     pending = null;
-
-    if(
-      job.expires < Date.now() ||
-      me31.id !== job.recipient
-    ) return;
-
+    if(job.expires < Date.now() || me31.id !== job.recipient) return;
     const n = epoch31;
     const actor = me31.id;
-
     running = true;
-
     try{
-
-      const fresh = await rpc(
-        'v31Home',
-        {}
-      );
-
-      if(
-        n !== epoch31 ||
-        me31?.id !== actor ||
-        pending
-      ) return;
-
-      if(fresh.me?.id !== actor){
-
-        throw Error('ACCOUNT_CHANGED');
-
-      }
-
-      if(!Array.isArray(fresh.friends)){
-
-        throw Error('Invalid friends response.');
-
-      }
-
-      if(document.hidden){
-
-        pending = job;
-        return;
-
-      }
-
+      const fresh = await rpc('v31Home',{});
+      if(n !== epoch31 || me31?.id !== actor || pending) return;
+      if(fresh.me?.id !== actor) throw Error('ACCOUNT_CHANGED');
+      if(!Array.isArray(fresh.friends)) throw Error('Invalid friends response.');
+      if(document.hidden){ pending = job; return; }
       home31 = fresh.friends;
-
       pruneChats31(home31);
       renderFriends31();
-
-      const friend = home31.find(
-        f => f.id === job.peer && !f.blocked
-      );
-
-      // Open incoming friend requests.
-
+      const friend = home31.find(f => f.id === job.peer && !f.blocked);
       if(job.type === 'friend_request'){
-
-        if(
-          !friend ||
-          friend.status !== 'pending' ||
-          !friend.incoming
-        ){
-
-          status(
-            'Friend request is no longer pending.'
-          );
-
+        if(!friend || friend.status !== 'pending' || !friend.incoming){
+          status('Friend request is no longer pending.');
           return;
-
         }
-
         if(cannotSwitch()){
-
-          status(
-            'New friend request. Open your friends list when ready.'
-          );
-
+          status('New friend request. Open your friends list when ready.');
           return;
-
         }
-
         if(peer31) closeChat31();
-
-        $('friends').scrollIntoView({
-          block:'start'
-        });
-
-        status(
-          'You have a new friend request.'
-        );
-
+        $('friends').scrollIntoView({block:'start'});
+        status('You have a new friend request.');
         return;
-
       }
-
-      // Reject unavailable or blocked chats.
-
-      if(
-        !friend ||
-        friend.status !== 'accepted'
-      ){
-
+      if(!friend || friend.status !== 'accepted'){
         forgetChat31(job.peer);
-
         status('Conversation unavailable.');
-
         return;
-
       }
-
-      // Refresh the existing conversation.
-
       if(peer31 === friend.id){
-
         await syncChat31();
-
         return;
-
       }
-
-      // Do not interrupt unsent messages.
-
       if(cannotSwitch()){
-
-        status(
-          'New message. Finish your current chat before switching.'
-        );
-
+        status('New message. Finish your current chat before switching.');
         return;
-
       }
-
-      // Open the correct conversation.
-
       open31(friend);
-
     }catch(e){
-
-      if(
-        n === epoch31 &&
-        me31?.id === actor
-      ){
-
-        handle31(e);
-
-      }
-
+      if(n === epoch31 && me31?.id === actor) handle31(e);
     }finally{
-
       running = false;
-
-      if(pending && !document.hidden){
-
-        route();
-
-      }
-
+      if(pending && !document.hidden) route();
     }
-
   }
-
-  // Receive notification instructions
-  // from the existing service worker.
 
   if('serviceWorker' in navigator){
-
-    navigator.serviceWorker.addEventListener(
-      'message',
-      e=>{
-
-        if(
-          e.source?.scriptURL !==
-          new URL(
-            '/push-sw.js',
-            location.origin
-          ).href
-        ) return;
-
-        if(
-          e.data?.action ===
-          'JC_OPEN_NOTIFICATION'
-        ){
-
-          accept(e.data);
-
-        }
-
-      }
-    );
-
-    // Update the existing service worker.
-
-    navigator.serviceWorker.getRegistration(
-      '/accounts'
-    ).then(reg=>{
-
-      if(
-        reg?.scope ===
-        new URL(
-          '/accounts',
-          location.origin
-        ).href
-      ){
-
+    navigator.serviceWorker.addEventListener('message',e=>{
+      if(e.source?.scriptURL !== new URL('/push-sw.js',location.origin).href) return;
+      if(e.data?.action === 'JC_OPEN_NOTIFICATION') accept(e.data);
+    });
+    // Update the existing worker without requesting permission again.
+    navigator.serviceWorker.getRegistration('/accounts').then(reg=>{
+      if(reg?.scope === new URL('/accounts',location.origin).href){
         return reg.update();
-
       }
-
     }).catch(()=>{});
-
   }
 
-  // Account change and login protection.
-
   const observer = new MutationObserver(()=>{
-
     const current = me31?.id || '';
-
-    if(owner && owner !== current){
-
-      pending = null;
-
-    }
-
+    if(owner && owner !== current) pending = null;
     owner = current;
-
     route();
-
   });
-
-  observer.observe(
-    $('profile'),
-    {
-      attributes:true,
-      attributeFilter:['hidden']
-    }
-  );
-
-  window.addEventListener(
-    'hashchange',
-    fromHash
-  );
-
-  window.addEventListener(
-    'focus',
-    route
-  );
-
-  document.addEventListener(
-    'visibilitychange',
-    route
-  );
-
-  document.title =
-    'JACASPAMNET V3.3D Accounts';
-
+  observer.observe($('profile'),{attributes:true,attributeFilter:['hidden']});
+  window.addEventListener('hashchange',fromHash);
+  window.addEventListener('focus',route);
+  document.addEventListener('visibilitychange',route);
+  document.title = 'JACASPAMNET V4.0 Accounts';
   fromHash();
-
 })();
-
-// ============================================
-// END — JACASPAMNET V3.3D
-// ============================================
+// END — JACASPAMNET V4.0
