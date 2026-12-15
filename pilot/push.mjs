@@ -1,6 +1,6 @@
 
 // JACASPAMNET V3.2
-// Web Push for Cloudflare Workers
+// Web Push with Session Expiration
 
 const enc = s => new TextEncoder().encode(s);
 
@@ -52,7 +52,7 @@ function cat(...parts){
   return out;
 }
 
-// Supported notification services
+// Supported push notification services
 
 function endpoint(s){
 
@@ -189,11 +189,11 @@ export async function pushPublic(env){
 
 async function dbReady(env){
 
-  if(!env.JC_PUSH_DB){
+  const db=env.JC_PUSH_DB;
+
+  if(!db){
     throw Error('Push database unavailable.');
   }
-
-  const db=env.JC_PUSH_DB;
 
   await db.batch([
 
@@ -221,14 +221,28 @@ async function dbReady(env){
   return db;
 }
 
-// Register a notification device
+// Register a device with session expiration
 
 export async function pushSubscribe(
-  env,actor,session,d
+  env,actor,session,d,expiresAt
 ){
 
   if(!actorOK(actor)){
     throw Error('Invalid account.');
+  }
+
+  const now=Date.now();
+
+  // Expiration must come from the authenticated backend.
+
+  if(
+    !Number.isSafeInteger(expiresAt)||
+    expiresAt<=now||
+    expiresAt>now+30*86400000
+  ){
+    throw Error(
+      'Invalid or expired notification session.'
+    );
   }
 
   await config(env);
@@ -264,19 +278,25 @@ export async function pushSubscribe(
   const out=await db.batch([
 
     db.prepare(`
+
       INSERT INTO push_subscriptions
-      (endpoint,account_id,p256dh,auth)
-      VALUES(?,?,?,?)
+      (endpoint,account_id,p256dh,auth,expires_at)
+
+      VALUES(?,?,?,?,?)
 
       ON CONFLICT(endpoint) DO UPDATE SET
+
       account_id=excluded.account_id,
+      expires_at=excluded.expires_at,
       updated_at=CURRENT_TIMESTAMP
 
       WHERE push_subscriptions.p256dh=excluded.p256dh
       AND push_subscriptions.auth=excluded.auth
-    `).bind(ep,actor,p,a),
+
+    `).bind(ep,actor,p,a,expiresAt),
 
     db.prepare(`
+
       INSERT INTO push_session_links
       (endpoint,session_hash)
 
@@ -290,28 +310,42 @@ export async function pushSubscribe(
 
       ON CONFLICT(endpoint) DO UPDATE SET
       session_hash=excluded.session_hash
+
     `).bind(hash,ep,actor,p,a),
 
     db.prepare(`
+
+      DELETE FROM push_subscriptions
+      WHERE expires_at<=?
+
+    `).bind(Date.now()),
+
+    db.prepare(`
+
       DELETE FROM push_subscriptions
 
       WHERE account_id=?
 
       AND endpoint NOT IN (
+
         SELECT endpoint
         FROM push_subscriptions
         WHERE account_id=?
         ORDER BY updated_at DESC,endpoint
         LIMIT 5
+
       )
+
     `).bind(actor,actor),
 
     db.prepare(`
+
       DELETE FROM push_session_links
 
       WHERE endpoint NOT IN (
         SELECT endpoint FROM push_subscriptions
       )
+
     `)
 
   ]);
@@ -321,6 +355,25 @@ export async function pushSubscribe(
     out[1].meta.changes!==1
   ){
     throw Error('Device subscription conflict.');
+  }
+
+  const saved=await db.prepare(`
+
+    SELECT endpoint
+    FROM push_subscriptions
+
+    WHERE endpoint=?
+    AND account_id=?
+    AND expires_at>?
+
+  `).bind(
+    ep,
+    actor,
+    Date.now()
+  ).first();
+
+  if(!saved){
+    throw Error('Device subscription not retained.');
   }
 
   return {success:true};
@@ -340,6 +393,7 @@ export async function pushUnsubscribe(
   await db.batch([
 
     db.prepare(`
+
       DELETE FROM push_subscriptions
 
       WHERE endpoint=?
@@ -350,9 +404,11 @@ export async function pushUnsubscribe(
         FROM push_session_links
         WHERE session_hash=?
       )
+
     `).bind(ep,actor,hash),
 
     db.prepare(`
+
       DELETE FROM push_session_links
 
       WHERE endpoint=?
@@ -361,6 +417,7 @@ export async function pushUnsubscribe(
       AND endpoint NOT IN (
         SELECT endpoint FROM push_subscriptions
       )
+
     `).bind(ep,hash)
 
   ]);
@@ -369,7 +426,7 @@ export async function pushUnsubscribe(
 
 }
 
-// Remove notifications after sign-out
+// Remove device notifications after sign-out
 
 export async function pushRevokeSession(
   env,session
@@ -381,6 +438,7 @@ export async function pushRevokeSession(
   await db.batch([
 
     db.prepare(`
+
       DELETE FROM push_subscriptions
 
       WHERE endpoint IN (
@@ -388,18 +446,21 @@ export async function pushRevokeSession(
         FROM push_session_links
         WHERE session_hash=?
       )
+
     `).bind(hash),
 
     db.prepare(`
+
       DELETE FROM push_session_links
       WHERE session_hash=?
+
     `).bind(hash)
 
   ]);
 
 }
 
-// Remove account subscriptions
+// Remove all subscriptions for an account
 
 export async function pushRevokeAccount(
   env,actor
@@ -412,6 +473,7 @@ export async function pushRevokeAccount(
   await db.batch([
 
     db.prepare(`
+
       DELETE FROM push_session_links
 
       WHERE endpoint IN (
@@ -419,18 +481,21 @@ export async function pushRevokeAccount(
         FROM push_subscriptions
         WHERE account_id=?
       )
+
     `).bind(actor),
 
     db.prepare(`
+
       DELETE FROM push_subscriptions
       WHERE account_id=?
+
     `).bind(actor)
 
   ]);
 
 }
 
-// Push notification encryption
+// Notification encryption
 
 async function hkdf(ikm,salt,info,n){
 
@@ -562,7 +627,7 @@ async function encrypt(row,type){
 
 }
 
-// Deliver notification
+// Deliver a notification
 
 async function deliver(v,row,type){
 
@@ -592,7 +657,18 @@ async function deliver(v,row,type){
     enc(jwt)
   );
 
-  const token=jwt+'.'+b64(sig);
+  const body=await encrypt(row,type);
+
+  // Prevent delivery after session expiration
+
+  const ttl=Math.min(
+    120,
+    Math.floor(
+      (row.expires_at-Date.now())/1000
+    )
+  );
+
+  if(ttl<=0)return null;
 
   const r=await fetch(ep.href,{
 
@@ -601,19 +677,22 @@ async function deliver(v,row,type){
     redirect:'error',
 
     headers:{
+
       Authorization:
-        'vapid t='+token+', k='+v.publicKey,
+        'vapid t='+jwt+'.'+b64(sig)+
+        ', k='+v.publicKey,
 
       'Content-Encoding':'aes128gcm',
 
       'Content-Type':'application/octet-stream',
 
-      TTL:'120',
+      TTL:String(ttl),
 
       Urgency:'normal'
+
     },
 
-    body:await encrypt(row,type)
+    body
 
   });
 
@@ -638,9 +717,11 @@ export async function pushNotify(
 
   const db=await dbReady(env);
 
+  // Only select unexpired subscriptions
+
   const {results}=await db.prepare(`
 
-    SELECT s.*
+    SELECT s.*,l.session_hash
 
     FROM push_subscriptions s
 
@@ -648,6 +729,8 @@ export async function pushNotify(
     ON s.endpoint=l.endpoint
 
     WHERE s.account_id=?
+
+    AND s.expires_at>?
 
     AND s.updated_at>=datetime(
       'now','-30 days'
@@ -657,13 +740,16 @@ export async function pushNotify(
 
     LIMIT 5
 
-  `).bind(actor).all();
+  `).bind(
+    actor,
+    Date.now()
+  ).all();
 
   if(!results.length)return;
 
   const v=await config(env);
 
-  // Prevent repeated notifications
+  // Duplicate notification protection
 
   await db.prepare(`
 
@@ -692,21 +778,41 @@ export async function pushNotify(
 
     results.map(async row=>{
 
+      // Recheck the account, device and session
+
       const current=await db.prepare(`
 
-        SELECT account_id
-        FROM push_subscriptions
-        WHERE endpoint=?
+        SELECT s.*,l.session_hash
 
-      `).bind(row.endpoint).first();
+        FROM push_subscriptions s
 
-      if(current?.account_id!==actor)return;
+        JOIN push_session_links l
+        ON s.endpoint=l.endpoint
+
+        WHERE s.endpoint=?
+
+        AND s.account_id=?
+
+        AND l.session_hash=?
+
+        AND s.expires_at>?
+
+      `).bind(
+        row.endpoint,
+        actor,
+        row.session_hash,
+        Date.now()
+      ).first();
+
+      if(!current)return;
 
       const status=await deliver(
-        v,row,type
+        v,
+        current,
+        type
       );
 
-      // Remove expired subscriptions
+      // Remove invalid or expired device subscriptions
 
       if(status===404||status===410){
 
@@ -717,15 +823,27 @@ export async function pushNotify(
             DELETE FROM push_subscriptions
 
             WHERE endpoint=?
+
             AND account_id=?
+
             AND p256dh=?
+
             AND auth=?
 
+            AND endpoint IN (
+
+              SELECT endpoint
+              FROM push_session_links
+              WHERE session_hash=?
+
+            )
+
           `).bind(
-            row.endpoint,
+            current.endpoint,
             actor,
-            row.p256dh,
-            row.auth
+            current.p256dh,
+            current.auth,
+            current.session_hash
           ),
 
           db.prepare(`
@@ -739,11 +857,14 @@ export async function pushNotify(
               FROM push_subscriptions
             )
 
-          `).bind(row.endpoint)
+          `).bind(current.endpoint)
 
         ]);
 
-      }else if(status<200||status>=300){
+      }else if(
+        status!==null&&
+        (status<200||status>=300)
+      ){
 
         console.warn(
           'Push service status',
