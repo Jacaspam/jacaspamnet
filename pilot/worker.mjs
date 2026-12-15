@@ -1,8 +1,7 @@
 
 // ============================================
-// JACASPAMNET V3.3B
-// DIRECT CHAT PUSH NOTIFICATIONS
-// SESSION PROTECTION PRESERVED
+// JACASPAMNET V4.0
+// PUSH NOTIFICATIONS + SESSION PROTECTION
 // ============================================
 
 import {
@@ -81,8 +80,11 @@ function pushEnabled(env){
 function background(ctx,task){
 
   ctx.waitUntil(
+
     Promise.resolve()
+
       .then(task)
+
       .catch(()=>{
 
         console.warn(
@@ -90,6 +92,7 @@ function background(ctx,task){
         );
 
       })
+
   );
 
 }
@@ -147,8 +150,11 @@ async function safeRevokeAccount(env,id){
 function checkHash(d){
 
   if(
+
     typeof d.hash!=='string'||
+
     !/^[a-f0-9]{64}$/.test(d.hash)
+
   ){
 
     throw Error(
@@ -194,7 +200,9 @@ async function v3Up(env,method,data){
     method:'POST',
 
     headers:{
+
       'Content-Type':'text/plain;charset=UTF-8'
+
     },
 
     body:JSON.stringify({
@@ -214,9 +222,12 @@ async function v3Up(env,method,data){
   });
 
   if(
+
     !res.ok||
+
     !res.headers.get('content-type')
       ?.includes('application/json')
+
   ){
 
     throw Error(
@@ -248,8 +259,11 @@ async function v3Handle(env,method,d){
   try{
 
     if(
+
       method==='v3RegisterCode'||
+
       method==='v3ResetCode'
+
     ){
 
       return json({
@@ -307,8 +321,11 @@ async function v3Handle(env,method,d){
     }
 
     if(
+
       typeof d.salt!=='string'||
+
       !/^[a-f0-9]{32}$/.test(d.salt)
+
     ){
 
       throw Error(
@@ -346,8 +363,11 @@ async function v3Handle(env,method,d){
     // Revoke subscriptions after password reset.
 
     if(
+
       method==='v3Reset'&&
+
       result?.id
+
     ){
 
       await safeRevokeAccount(
@@ -393,11 +413,15 @@ const newFlags=
 function newCookie(req){
 
   const t=(req.headers.get('Cookie')||'')
+
     .split(';')
+
     .map(x=>x.trim())
+
     .find(
       x=>x.startsWith(NEW_COOKIE+'=')
     )
+
     ?.slice(NEW_COOKIE.length+1)||'';
 
   return /^[a-f0-9]{64}$/.test(t)?t:'';
@@ -416,8 +440,11 @@ async function handlePush(
 ){
 
   if(
+
     method!=='v31PushUnsubscribe'&&
+
     !pushEnabled(env)
+
   ){
 
     throw Error(
@@ -427,8 +454,11 @@ async function handlePush(
   }
 
   if(
+
     typeof d.expectedActor!=='string'||
+
     !/^JCP\d{5}$/.test(d.expectedActor)
+
   ){
 
     throw Error('Invalid account.');
@@ -456,8 +486,11 @@ async function handlePush(
   const actor=home?.me?.id;
 
   if(
+
     !actor||
+
     actor!==d.expectedActor
+
   ){
 
     throw Error('ACCOUNT_CHANGED');
@@ -470,7 +503,7 @@ async function handlePush(
 
   }
 
-  // Preserve notification session expiration.
+  // V3.2 FINAL SESSION EXPIRATION PROTECTION
 
   if(method==='v31PushSubscribe'){
 
@@ -513,7 +546,7 @@ async function handlePush(
 }
 
 // ============================================
-// V3.3B — DIRECT CHAT NOTIFICATIONS
+// SEND PUSH AFTER MESSAGE IS SAVED
 // ============================================
 
 function notifyAfterSave(
@@ -532,25 +565,21 @@ function notifyAfterSave(
 
   if(!/^JCP\d{5}$/.test(peer))return;
 
-  // The backend has already verified expectedActor
-  // against the authenticated account session.
-  // Never use this field before successful validation.
-
+  // The backend has already verified expectedActor against the session.
+  // Never use this field before a successful authenticated response.
   const sender=d.expectedActor;
+  if(typeof sender!=='string'||!/^JCP\d{5}$/.test(sender)||sender===peer)return;
 
-  if(
-    typeof sender!=='string'||
-    !/^JCP\d{5}$/.test(sender)||
-    sender===peer
-  )return;
-
-  // Text and voice notifications.
+  // Text and voice notifications
 
   if(
 
     (
+
       method==='v31Send'||
+
       method==='v31Voice'
+
     )&&
 
     result?.saved===true&&
@@ -582,8 +611,8 @@ function notifyAfterSave(
         type,
 
         d.id,
-
-        sender
+        sender,
+        result.senderName
 
       )
 
@@ -591,11 +620,14 @@ function notifyAfterSave(
 
   }
 
-  // Friend request notifications.
+  // Friend request notifications
 
   if(
+
     method==='v31Request'&&
+
     result?.success===true
+
   ){
 
     background(
@@ -611,8 +643,8 @@ function notifyAfterSave(
         'friend_request',
 
         crypto.randomUUID(),
-
-        sender
+        sender,
+        result.senderName
 
       )
 
@@ -638,7 +670,7 @@ async function v31Handle(
 
   try{
 
-    // Account login.
+    // Account login
 
     if(method==='v31Login'){
 
@@ -732,7 +764,7 @@ async function v31Handle(
 
     }
 
-    // Push notification controls.
+    // Push notification controls
 
     if(PUSH_METHODS.has(method)){
 
@@ -758,7 +790,7 @@ async function v31Handle(
 
     }
 
-    // Existing messaging system.
+    // Existing messaging system
 
     const result=await v3Up(
 
@@ -779,8 +811,11 @@ async function v31Handle(
     // Revoke notifications when user signs out.
 
     if(
+
       method==='v31Logout'&&
+
       result?.success===true
+
     ){
 
       await safeRevokeSession(
@@ -838,8 +873,11 @@ async function v31Handle(
     ).slice(0,180);
 
     if(
+
       error==='SESSION_EXPIRED'&&
+
       session
+
     ){
 
       await safeRevokeSession(
@@ -1134,7 +1172,7 @@ export default {
 
     try{
 
-      // Request size protection.
+      // Request size protection
 
       const len=Number(
 
@@ -1426,7 +1464,7 @@ export default {
 
       const data=await res.json();
 
-      // Legacy remembered login.
+      // Legacy remembered login
 
       if(q.method==='login'&&data.ok){
 
@@ -1561,5 +1599,5 @@ export default {
 };
 
 // ============================================
-// END — JACASPAMNET V3.3B
+// END — JACASPAMNET V4.0
 // ============================================
