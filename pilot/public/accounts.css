@@ -1,2 +1,298 @@
-.account-tabs{display:flex;flex-wrap:wrap;gap:8px}.account-tabs button{flex:1;min-width:100px;font-size:14px}.account-tabs button[aria-pressed=true]{background:#285c54;color:white}#accountForm,#registerFields,#emailFields,#idFields{display:flex;flex-direction:column;gap:8px}#accountForm [hidden],#profile[hidden],#accountForm[hidden]{display:none!important}#accountForm select{width:100%;padding:12px;border:1px solid #cbd5d1;border-radius:8px;background:white;font:inherit;color:#183247}#result{white-space:pre-wrap;overflow-wrap:anywhere}#accountPanel h2{font-size:20px}#accountPanel a{color:#1557b0}#profile{padding:12px;background:#e6f2ee;border-radius:10px}#accountPanel input{width:100%}
-#rememberRow{display:flex;align-items:center;gap:8px}#rememberRow input{width:auto;flex:none}.friend-row{border-top:1px solid #cedbd5;padding:10px 0;overflow-wrap:anywhere}.friend-row button{width:auto;margin:6px 8px 0 0}#searchResult{overflow-wrap:anywhere;margin-top:8px}#chat31 a{color:#1557b0;overflow-wrap:anywhere}#chat31 .meta button{font-size:12px;min-height:30px;padding:4px 8px;margin-left:6px}#send31{background:#2563eb}#chat31 .bubble{min-width:110px}#chatPresence{display:block}#conversation31 .composer textarea{flex:1;min-width:0;resize:none;overflow-x:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.account-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-tabs button {
+  flex: 1;
+  min-width: 100px;
+  font-size: 14px;
+}
+
+.account-tabs button[aria-pressed=true] {
+  background: #285c54;
+  color: white;
+}
+
+#accountForm,
+#registerFields,
+#emailFields,
+#idFields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#accountForm [hidden],
+#profile[hidden],
+#accountForm[hidden] {
+  display: none !important;
+}
+
+#accountForm select {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #cbd5d1;
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+  color: #183247;
+}
+
+#result {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#accountPanel h2 {
+  font-size: 20px;
+}
+
+#accountPanel a {
+  color: #1557b0;
+}
+
+#profile {
+  padding: 12px;
+  background: #e6f2ee;
+  border-radius: 10px;
+}
+
+#accountPanel input {
+  width: 100%;
+}
+
+#rememberRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#rememberRow input {
+  width: auto;
+  flex: none;
+}
+
+.friend-row {
+  border-top: 1px solid #cedbd5;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+
+.friend-row button {
+  width: auto;
+  margin: 6px 8px 0 0;
+}
+
+#searchResult {
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+}
+
+#chat31 a {
+  color: #1557b0;
+  overflow-wrap: anywhere;
+}
+
+#chat31 .meta button {
+  font-size: 12px;
+  min-height: 30px;
+  padding: 4px 8px;
+  margin-left: 6px;
+}
+
+#send31 {
+  background: #2563eb;
+}
+
+#chat31 .bubble {
+  min-width: 110px;
+}
+
+#chatPresence {
+  display: block;
+}
+
+#conversation31 .composer textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  overflow-x: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* JACASPAMNET V3.1B
+   Full-height conversation,
+   internal action menu,
+   stable voice controls.
+*/
+
+body.chat-open {
+  overflow: hidden;
+}
+
+body.chat-open main {
+  height: 100vh;
+  height: 100dvh;
+  max-width: 900px;
+  margin: 0 auto;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+body.chat-open main > header,
+body.chat-open main > .notice,
+body.chat-open #accountPanel,
+body.chat-open main > footer {
+  display: none !important;
+}
+
+#conversation31:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+#conversation31 .toolbar {
+  background: #075e54;
+  color: white;
+  gap: 10px;
+  flex: none;
+}
+
+#conversation31 .toolbar small {
+  color: #cae9df;
+}
+
+.chat-heading {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#conversation31 .chat {
+  height: auto;
+  max-height: none;
+  min-height: 0;
+  flex: 1;
+  overscroll-behavior: contain;
+}
+
+#conversation31 .composer {
+  flex: none;
+  min-width: 0;
+  align-items: flex-end;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+#conversation31 .composer textarea {
+  width: 0;
+  min-width: 0;
+  flex: 1 1 0%;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow-x: hidden !important;
+  font-size: 16px;
+  line-height: 20px;
+  resize: none;
+}
+
+#mic31,
+#send31 {
+  background: #2563eb;
+  color: white;
+  flex: none;
+}
+
+#mic31 {
+  width: 46px;
+  height: 46px;
+}
+
+#chat31 .bubble {
+  width: auto;
+  max-width: 88%;
+  min-width: 100px;
+}
+
+#chat31 .bubble:has(.voice31) {
+  width: min(100%, 340px);
+}
+
+.voice31 {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.voice31 audio {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: 46px;
+}
+
+.voice31 .voice-note {
+  font-size: 12px;
+  color: #52656b;
+}
+
+.voice-note:empty {
+  display: none;
+}
+
+.empty31 {
+  text-align: center;
+  color: #52656b;
+  padding: 16px;
+}
+
+.record {
+  flex: none;
+}
+
+#chatStatus31 {
+  flex: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#menu31 .delete-actions button {
+  width: 100%;
+}
+
+#menu31 {
+  max-width: calc(100vw - 32px);
+}
+
+#menu31::backdrop {
+  background: #132c3d70;
+}
+
+#chat31 .meta .message-menu {
+  background: transparent;
+  color: #52656b;
+  font-size: 20px;
+  padding: 0 8px;
+  min-height: 30px;
+}
+
+.friend-row .secondary {
+  min-height: 44px;
+}
+
+#chat31 .meta .check {
+  margin-left: 5px;
+}
+
+#chat31 .bubble .text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
