@@ -1,11 +1,22 @@
+
 {
   "name": "jacaspamnet-pilot",
   "main": "worker.mjs",
   "compatibility_date": "2025-12-01",
+
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
     "run_worker_first": true
   },
-  "preview_urls": false
+
+  "preview_urls": false,
+
+  "d1_databases": [
+    {
+      "binding": "JC_PUSH_DB",
+      "database_name": "jacaspamnet-push",
+      "database_id": "dbe46223-d485-42f6-b8f4-a8ba8b058e88"
+    }
+  ]
 }
