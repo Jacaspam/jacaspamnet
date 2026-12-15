@@ -2458,3 +2458,369 @@ showMode('login');
 })();
 
 // END — JACASPAMNET V3.2 PUSH SETTINGS
+
+// ============================================
+// JACASPAMNET V3.3D
+// DIRECT CHAT NOTIFICATION ROUTING
+// ============================================
+
+(function(){
+
+  'use strict';
+
+  const validId = id =>
+    typeof id === 'string' &&
+    /^JCP\d{5}$/.test(id);
+
+  const types = [
+    'message',
+    'voice',
+    'friend_request'
+  ];
+
+  let pending = null;
+  let running = false;
+  let owner = me31?.id || '';
+
+  function accept(data){
+
+    if(
+      !data ||
+      !types.includes(data.type) ||
+      !validId(data.peer) ||
+      !validId(data.recipient) ||
+      data.peer === data.recipient
+    ) return;
+
+    if(me31 && me31.id !== data.recipient)
+      return;
+
+    pending = {
+      type: data.type,
+      peer: data.peer,
+      recipient: data.recipient,
+      expires: Date.now()+300000
+    };
+
+    route();
+
+  }
+
+  // Read notification details when
+  // opening the application.
+
+  function fromHash(){
+
+    const p = new URLSearchParams(
+      location.hash.slice(1)
+    );
+
+    if(!p.has('notification')) return;
+
+    const data = {
+      type: p.get('notification'),
+      peer: p.get('peer'),
+      recipient: p.get('recipient')
+    };
+
+    history.replaceState(
+      history.state,
+      '',
+      location.pathname+location.search
+    );
+
+    accept(data);
+
+  }
+
+  // Protect unsent messages and recordings.
+
+  function cannotSwitch(){
+
+    return mutating31 ||
+      sending31 ||
+      pending31.size ||
+      rec31 ||
+      requestingMic31 ||
+      $('menu31').open ||
+      $('message31').value.trim();
+
+  }
+
+  // Confirm account and friendship
+  // before opening a conversation.
+
+  async function route(){
+
+    if(
+      running ||
+      !pending ||
+      !me31 ||
+      document.hidden
+    ) return;
+
+    const job = pending;
+
+    pending = null;
+
+    if(
+      job.expires < Date.now() ||
+      me31.id !== job.recipient
+    ) return;
+
+    const n = epoch31;
+    const actor = me31.id;
+
+    running = true;
+
+    try{
+
+      const fresh = await rpc(
+        'v31Home',
+        {}
+      );
+
+      if(
+        n !== epoch31 ||
+        me31?.id !== actor ||
+        pending
+      ) return;
+
+      if(fresh.me?.id !== actor){
+
+        throw Error('ACCOUNT_CHANGED');
+
+      }
+
+      if(!Array.isArray(fresh.friends)){
+
+        throw Error('Invalid friends response.');
+
+      }
+
+      if(document.hidden){
+
+        pending = job;
+        return;
+
+      }
+
+      home31 = fresh.friends;
+
+      pruneChats31(home31);
+      renderFriends31();
+
+      const friend = home31.find(
+        f => f.id === job.peer && !f.blocked
+      );
+
+      // Open incoming friend requests.
+
+      if(job.type === 'friend_request'){
+
+        if(
+          !friend ||
+          friend.status !== 'pending' ||
+          !friend.incoming
+        ){
+
+          status(
+            'Friend request is no longer pending.'
+          );
+
+          return;
+
+        }
+
+        if(cannotSwitch()){
+
+          status(
+            'New friend request. Open your friends list when ready.'
+          );
+
+          return;
+
+        }
+
+        if(peer31) closeChat31();
+
+        $('friends').scrollIntoView({
+          block:'start'
+        });
+
+        status(
+          'You have a new friend request.'
+        );
+
+        return;
+
+      }
+
+      // Reject unavailable or blocked chats.
+
+      if(
+        !friend ||
+        friend.status !== 'accepted'
+      ){
+
+        forgetChat31(job.peer);
+
+        status('Conversation unavailable.');
+
+        return;
+
+      }
+
+      // Refresh the existing conversation.
+
+      if(peer31 === friend.id){
+
+        await syncChat31();
+
+        return;
+
+      }
+
+      // Do not interrupt unsent messages.
+
+      if(cannotSwitch()){
+
+        status(
+          'New message. Finish your current chat before switching.'
+        );
+
+        return;
+
+      }
+
+      // Open the correct conversation.
+
+      open31(friend);
+
+    }catch(e){
+
+      if(
+        n === epoch31 &&
+        me31?.id === actor
+      ){
+
+        handle31(e);
+
+      }
+
+    }finally{
+
+      running = false;
+
+      if(pending && !document.hidden){
+
+        route();
+
+      }
+
+    }
+
+  }
+
+  // Receive notification instructions
+  // from the existing service worker.
+
+  if('serviceWorker' in navigator){
+
+    navigator.serviceWorker.addEventListener(
+      'message',
+      e=>{
+
+        if(
+          e.source?.scriptURL !==
+          new URL(
+            '/push-sw.js',
+            location.origin
+          ).href
+        ) return;
+
+        if(
+          e.data?.action ===
+          'JC_OPEN_NOTIFICATION'
+        ){
+
+          accept(e.data);
+
+        }
+
+      }
+    );
+
+    // Update the existing service worker.
+
+    navigator.serviceWorker.getRegistration(
+      '/accounts'
+    ).then(reg=>{
+
+      if(
+        reg?.scope ===
+        new URL(
+          '/accounts',
+          location.origin
+        ).href
+      ){
+
+        return reg.update();
+
+      }
+
+    }).catch(()=>{});
+
+  }
+
+  // Account change and login protection.
+
+  const observer = new MutationObserver(()=>{
+
+    const current = me31?.id || '';
+
+    if(owner && owner !== current){
+
+      pending = null;
+
+    }
+
+    owner = current;
+
+    route();
+
+  });
+
+  observer.observe(
+    $('profile'),
+    {
+      attributes:true,
+      attributeFilter:['hidden']
+    }
+  );
+
+  window.addEventListener(
+    'hashchange',
+    fromHash
+  );
+
+  window.addEventListener(
+    'focus',
+    route
+  );
+
+  document.addEventListener(
+    'visibilitychange',
+    route
+  );
+
+  document.title =
+    'JACASPAMNET V3.3D Accounts';
+
+  fromHash();
+
+})();
+
+// ============================================
+// END — JACASPAMNET V3.3D
+// ============================================
